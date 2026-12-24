@@ -38,7 +38,7 @@ def read_notion():
 
 def aggregate(rows):
     import pycountry, geonamescache
-    anchors=json.loads((ROOT/'assets/country_anchors.json').read_text())
+    anchors=json.loads((ROOT/'country_anchors.json').read_text())
     gc=geonamescache.GeonamesCache(min_city_population=15000)
     names={}
     for c in pycountry.countries:
@@ -67,7 +67,7 @@ def aggregate(rows):
     return list(points.values())
 
 def render(points,out):
-    base=Image.open(ROOT/'assets/base.png').convert('RGB')
+    base=Image.open(ROOT/'base.png').convert('RGB')
     out.mkdir(parents=True,exist_ok=True)
     lights=[(*p,'pink') for p in points]+[(*AUTHOR,'city','gold')]
     # Public overlay: only deduplicated, projected approximate locations.
