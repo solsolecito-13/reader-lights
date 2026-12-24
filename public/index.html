@@ -1,1 +1,26 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>Somewhere, Someone Is Reading</title><style>html{background:#151219;color:#e2cad6}body{margin:2rem auto;padding:0 1rem;max-width:1000px;text-align:center;font-family:Georgia,serif}img{display:block;width:100%;height:auto}a{color:#e2cad6}p{line-height:1.6}</style></head><body><picture><source media="(prefers-reduced-motion: reduce)" srcset="reader-map.png"><img src="reader-map.gif" alt="A world map. A gold star marks the author's city, and pink lights mark voluntarily shared countries or large cities."></picture><p>Lights reflect voluntary responses, not verified individual readers. Only approximate locations are shown.</p><p><a href="reader-map.png">Still image</a></p><p>Map data: Natural Earth. City data: <a href="https://www.geonames.org/">GeoNames</a> (CC BY 4.0).</p></body></html>
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>Somewhere, Someone Is Reading</title>
+<style>
+html{background:#151219;color:#e2cad6}body{margin:1rem auto;padding:0 1rem;max-width:1000px;text-align:center;font-family:Georgia,serif}img{display:block;width:100%;height:auto}a{color:#e2cad6}p{line-height:1.6}.map{position:relative}.map svg{display:block;width:100%;height:auto}.map:focus-within{outline:1px solid #967c8b}.light{cursor:pointer;outline:none}.light .glow{opacity:.55;animation:breathe 5.8s ease-in-out infinite;transition:opacity .35s}.light .flare{opacity:0;transition:opacity .35s}.light:hover .flare,.light:focus .flare,.light.active .flare{opacity:1}.light:hover .glow,.light:focus .glow,.light.active .glow{animation:none;opacity:1}.light:hover .core,.light:focus .core,.light.active .core{filter:drop-shadow(0 0 5px currentColor);stroke:#fff;stroke-width:.7}.light .hit{fill:transparent;pointer-events:all}.light .core,.light .glow,.light .flare{pointer-events:none}@keyframes breathe{0%,100%{opacity:.48}50%{opacity:.85}}@media(prefers-reduced-motion:reduce){.light .glow{animation:none}.light *{transition:none!important}}[hidden]{display:none!important}
+</style></head><body>
+<div class="map"><picture id="fallback"><source media="(prefers-reduced-motion: reduce)" srcset="reader-map.png"><img src="reader-map.gif" alt="A world map with voluntary reader lights and a golden author light."></picture><div id="interactive" hidden></div></div>
+<p>Hover over a light, focus it with your keyboard, or tap to make it shine.</p><p>Lights reflect voluntary responses, not verified individual readers. Only approximate locations are shown.</p><p><a href="reader-map.png">Still image</a></p><p>Map data: Natural Earth. City data: <a href="https://www.geonames.org/">GeoNames</a> (CC BY 4.0).</p>
+<script>
+(async()=>{const ns='http://www.w3.org/2000/svg',node=(tag,attrs={})=>{const el=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))el.setAttribute(k,v);return el};try{
+const response=await fetch('lights.json');if(!response.ok)throw Error('Map unavailable');const d=await response.json();
+const base=new Image();base.src='map-base.png';await base.decode();
+const svg=node('svg',{viewBox:'0 0 '+d.width+' '+d.height,'aria-label':'Interactive map of voluntary reader locations',role:'group'});const defs=node('defs');svg.append(defs);
+for(const [name,color] of [['pink','#eb9fbf'],['gold','#f4cb82']]){const gradient=node('radialGradient',{id:name});for(const [offset,alpha] of [['0%','1'],['28%','.65'],['65%','.18'],['100%','0']])gradient.append(node('stop',{offset,'stop-color':color,'stop-opacity':alpha}));defs.append(gradient)}
+svg.append(node('image',{href:'map-base.png',width:d.width,height:d.height}));
+let active=null;
+d.lights.forEach((p,i)=>{if(!Number.isFinite(p.x)||!Number.isFinite(p.y))return;const gold=p.color==='gold',diffuse=p.kind==='country',color=gold?'gold':'pink',r=diffuse?33:gold?19:14;
+const group=node('g',{transform:'translate('+p.x+' '+p.y+')',class:'light',tabindex:'0',role:'button','aria-pressed':'false','aria-label':gold?'The author, Bogotá, Colombia':diffuse?'Reader light, approximate country':'Reader light, approximate major city'});
+const glow=node('circle',{r,fill:'url(#'+color+')',class:'glow',style:'animation-delay:-'+(i*1.37%5.8)+'s'});
+group.append(glow,node('circle',{r:r*1.8,fill:'url(#'+color+')',class:'flare'}));
+if(!diffuse){group.append(node('circle',{r:gold?3:2,fill:gold?'#ffe3aa':'#ffd2e6',class:'core'}));if(gold)group.append(node('path',{d:'M-5 0H5M0 -5V5',stroke:'#ffe3aa','stroke-width':1,class:'core'}))}
+group.append(node('circle',{r:Math.max(11,r*.65),class:'hit'}));
+function toggle(){const was=active===group;if(active){active.classList.remove('active');active.setAttribute('aria-pressed','false')}active=was?null:group;if(active){active.classList.add('active');active.setAttribute('aria-pressed','true')}}
+group.addEventListener('click',toggle);group.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();toggle()}});svg.append(group)});
+document.getElementById('interactive').append(svg);document.getElementById('interactive').hidden=false;document.getElementById('fallback').hidden=true;
+}catch(e){console.warn('Interactive map unavailable; displaying image instead.')}})();
+</script></body></html>
