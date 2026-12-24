@@ -70,6 +70,14 @@ def render(points,out):
     base=Image.open(ROOT/'assets/base.png').convert('RGB')
     out.mkdir(parents=True,exist_ok=True)
     lights=[(*p,'pink') for p in points]+[(*AUTHOR,'city','gold')]
+    # Public overlay: only deduplicated, projected approximate locations.
+    base.save(out/'map-base.png',optimize=True)
+    marks=[]
+    for lat,lon,kind,color in lights:
+        if -60<=lat<=85 and -180<=lon<=180:
+            x,y=coords(lat,lon)
+            marks.append({'x':round(x,1),'y':round(y,1),'kind':kind,'color':color})
+    (out/'lights.json').write_text(json.dumps({'width':base.width,'height':base.height,'lights':marks}),encoding='utf-8')
     frames=[]; N=32
     for frame in range(N):
         im=base.copy().convert('RGBA'); layer=Image.new('RGBA',im.size)
