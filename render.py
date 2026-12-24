@@ -1,0 +1,103 @@
+"""Render only consented, approximate locations. Never save raw submissions."""
+import argparse, json, math, os, re, unicodedata
+from collections import defaultdict
+from pathlib import Path
+from PIL import Image, ImageDraw, ImageFilter
+ROOT=Path(__file__).resolve().parent
+AUTHOR=(4.711,-74.0721)
+COUNTRY='Country'; CITY='City or nearest major city'; CONSENT='Consent to appear on the map'
+
+def norm(s):
+    return ' '.join(re.sub(r'[^a-z0-9]+',' ',unicodedata.normalize('NFKD',str(s)).encode('ascii','ignore').decode().lower()).split())
+
+def coords(lat,lon):
+    return 42+(lon+180)/360*916,139+(85-lat)/145*(916*145/360)
+
+def read_notion():
+    import requests
+    token=os.environ.get('NOTION_TOKEN'); ds=os.environ.get('NOTION_DATA_SOURCE_ID')
+    if not token or not ds:
+        raise RuntimeError('Notion credentials missing; keeping previous map.')
+    url='https://api.notion.com/v1/data_sources/'+ds+'/query'
+    headers={'Authorization':'Bearer '+token,'Notion-Version':'2025-09-03','Content-Type':'application/json'}
+    cursor=None; results=[]
+    while True:
+        query={'page_size':100,'filter':{'property':CONSENT,'checkbox':{'equals':True}}}
+        if cursor: query['start_cursor']=cursor
+        r=requests.post(url,headers=headers,json=query,timeout=30)
+        if not r.ok: raise RuntimeError(f'Notion query failed ({r.status_code}); keeping previous map.')
+        response=r.json()
+        for page in response['results']:
+            props=page['properties']
+            def read(name,kind): return ''.join(t.get('plain_text','') for t in props[name][kind])[:160]
+            if props[CONSENT]['checkbox']:
+                results.append({'country':read(COUNTRY,'title'),'city':read(CITY,'rich_text'),'consent':True})
+        if not response.get('has_more'): return results
+        cursor=response.get('next_cursor')
+        if not cursor: raise RuntimeError('Unexpected pagination response')
+
+def aggregate(rows):
+    import pycountry, geonamescache
+    anchors=json.loads((ROOT/'assets/country_anchors.json').read_text())
+    gc=geonamescache.GeonamesCache(min_city_population=15000)
+    names={}
+    for c in pycountry.countries:
+        for field in ('name','official_name','common_name','alpha_2','alpha_3'):
+            v=getattr(c,field,None)
+            if v: names[norm(v)]=c.alpha_2
+    for alias,code in {'usa':'US','us':'US','united states of america':'US','estados unidos':'US','uk':'GB','great britain':'GB','united kingdom':'GB','england':'GB','scotland':'GB','wales':'GB','south korea':'KR','north korea':'KP','russia':'RU','czech republic':'CZ','vietnam':'VN','brasil':'BR','espana':'ES','mexico':'MX','deutschland':'DE','francia':'FR','italia':'IT','reino unido':'GB'}.items(): names[norm(alias)]=code
+    cities=defaultdict(dict)
+    for c in gc.get_cities().values():
+        if int(c.get('population') or 0)<100000: continue
+        for n in [c['name'],*c.get('alternatenames',[])]:
+            key=norm(n)
+            if key: cities[(c['countrycode'],key)][c['geonameid']]=c
+    points={}
+    for row in rows:
+        if row.get('consent') is not True: continue
+        code=names.get(norm(row.get('country','')))
+        if not code: continue
+        city=norm(row.get('city',''))
+        matches=cities.get((code,city),{}) if city else {}
+        if len(matches)==1:
+            c=next(iter(matches.values())); key=('city',code,c['geonameid'])
+            points[key]=(float(c['latitude']),float(c['longitude']),'city')
+        elif code in anchors:
+            a=anchors[code]; points[('country',code)]=(a['lat'],a['lon'],'country')
+    return list(points.values())
+
+def render(points,out):
+    base=Image.open(ROOT/'assets/base.png').convert('RGB')
+    out.mkdir(parents=True,exist_ok=True)
+    lights=[(*p,'pink') for p in points]+[(*AUTHOR,'city','gold')]
+    frames=[]; N=32
+    for frame in range(N):
+        im=base.copy().convert('RGBA'); layer=Image.new('RGBA',im.size)
+        draw=ImageDraw.Draw(layer); cores=[]
+        for i,(lat,lon,kind,color) in enumerate(lights):
+            if not (-60<=lat<=85 and -180<=lon<=180): continue
+            x,y=coords(lat,lon); rgb=(241,193,116) if color=='gold' else (234,143,183)
+            pulse=.76+.24*math.sin(2*math.pi*frame/N*(1+i%2)+i*2.39996)
+            r=27 if kind=='country' else 12
+            if color=='gold': r=17
+            draw.ellipse((x-r,y-r,x+r,y+r),fill=(*rgb,int((65 if kind=='country' else 116)*pulse)))
+            if kind!='country': cores.append((x,y,color,pulse))
+        im=Image.alpha_composite(im,layer.filter(ImageFilter.GaussianBlur(8)))
+        draw=ImageDraw.Draw(im)
+        for x,y,color,pulse in cores:
+            rgb=(255,221,156) if color=='gold' else (247,184,208)
+            r=2.7 if color=='gold' else 1.8
+            draw.ellipse((x-r,y-r,x+r,y+r),fill=(*rgb,255))
+            if color=='gold':
+                draw.line((x-5,y,x+5,y),fill=(*rgb,255),width=1); draw.line((x,y-5,x,y+5),fill=(*rgb,255),width=1)
+        frames.append(im.convert('RGB'))
+    frames[0].save(out/'reader-map.png',optimize=True)
+    frames[0].save(out/'reader-map.gif',save_all=True,append_images=frames[1:],duration=180,loop=0,optimize=True,disposal=1)
+
+def main():
+    p=argparse.ArgumentParser(); g=p.add_mutually_exclusive_group(required=True)
+    g.add_argument('--notion',action='store_true');g.add_argument('--preview',action='store_true');g.add_argument('--local-json',type=Path)
+    p.add_argument('--out',type=Path,default=ROOT/'public'); a=p.parse_args()
+    points=[] if a.preview else aggregate(read_notion() if a.notion else json.loads(a.local_json.read_text()))
+    render(points,a.out)
+if __name__=='__main__': main()
