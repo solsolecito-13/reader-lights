@@ -27,6 +27,11 @@ jobs:
           NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
           NOTION_DATA_SOURCE_ID: ${{ secrets.NOTION_DATA_SOURCE_ID }}
         run: python render.py --notion --out public
+      - name: Update AO3 statistics
+        env:
+          NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
+          AO3_STATS_DATA_SOURCE_ID: ${{ secrets.AO3_STATS_DATA_SOURCE_ID }}
+        run: python stats.py
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
