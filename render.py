@@ -85,22 +85,24 @@ def render(points,out):
         for i,(lat,lon,kind,color) in enumerate(lights):
             if not (-60<=lat<=85 and -180<=lon<=180): continue
             x,y=coords(lat,lon); rgb=(241,193,116) if color=='gold' else (234,143,183)
-            pulse=.76+.24*math.sin(2*math.pi*frame/N*(1+i%2)+i*2.39996)
-            r=27 if kind=='country' else 12
-            if color=='gold': r=17
-            draw.ellipse((x-r,y-r,x+r,y+r),fill=(*rgb,int((65 if kind=='country' else 116)*pulse)))
+            pulse=.12+.88*(.5+.5*math.sin(2*math.pi*frame/N*(1+i%3)+i*2.39996))**1.7
+            r=(27 if kind=='country' else 15)*(0.65+0.35*pulse)
+            if color=='gold': r=21*(0.65+0.35*pulse)
+            draw.ellipse((x-r,y-r,x+r,y+r),fill=(*rgb,int((155 if kind=='country' else 220)*pulse)))
             if kind!='country': cores.append((x,y,color,pulse))
         im=Image.alpha_composite(im,layer.filter(ImageFilter.GaussianBlur(8)))
         draw=ImageDraw.Draw(im)
         for x,y,color,pulse in cores:
             rgb=(255,221,156) if color=='gold' else (247,184,208)
-            r=2.7 if color=='gold' else 1.8
+            r=(3.3 if color=='gold' else 2.4)*(.45+.55*pulse)
+            bg=im.getpixel((round(x),round(y)))[:3]
+            rgb=tuple(round(b+(c-b)*(.25+.75*pulse)) for b,c in zip(bg,rgb))
             draw.ellipse((x-r,y-r,x+r,y+r),fill=(*rgb,255))
             if color=='gold':
                 draw.line((x-5,y,x+5,y),fill=(*rgb,255),width=1); draw.line((x,y-5,x,y+5),fill=(*rgb,255),width=1)
         frames.append(im.convert('RGB'))
     frames[0].save(out/'reader-map.png',optimize=True)
-    frames[0].save(out/'reader-map.gif',save_all=True,append_images=frames[1:],duration=180,loop=0,optimize=True,disposal=1)
+    frames[0].save(out/'reader-map.gif',save_all=True,append_images=frames[1:],duration=150,loop=0,optimize=False,disposal=2)
 
 def main():
     p=argparse.ArgumentParser(); g=p.add_mutually_exclusive_group(required=True)
