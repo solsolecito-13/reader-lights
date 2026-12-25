@@ -86,14 +86,6 @@ def main():
         publish(baseline,'Last recorded snapshots; Notion connection unavailable')
         print('Could not read statistics database; verify its connection.')
         return
-    try:
-        new=collect()
-        save(ds,rows,new)
-        rows=get_rows(ds)
-        status='Automatically recorded from public AO3 statistics'
-    except (RuntimeError,requests.RequestException,KeyError,ValueError) as e:
-        # Only controlled error messages; never log credentials or response bodies.
-        print('No new observation recorded:',str(e) if isinstance(e,RuntimeError) else type(e).__name__)
-        status='Last recorded snapshots; no verified new observation'
+    status='Manually recorded snapshots from Notion'
     publish(baseline+rows,status)
 if __name__=='__main__':main()
