@@ -68,6 +68,7 @@ def aggregate(rows, out=None):
             fallback[code]=[round(x,1),round(y,1)]
         (out/'location-catalog.json').write_text(json.dumps({'cities':catalog,'countries':fallback},ensure_ascii=True,separators=(',',':')),encoding='utf-8')
     points={}
+    counts=defaultdict(int)
     for row in rows:
         if row.get('consent') is not True: continue
         code=names.get(norm(row.get('country','')))
@@ -77,39 +78,42 @@ def aggregate(rows, out=None):
         if len(matches)==1:
             c=next(iter(matches.values())); key=('city',code,c['geonameid'])
             points[key]=(float(c['latitude']),float(c['longitude']),'city')
+            counts[key]+=1
         elif code in anchors:
-            a=anchors[code]; points[('country',code)]=(a['lat'],a['lon'],'country')
-    return list(points.values())
+            a=anchors[code]; key=('country',code); points[key]=(a['lat'],a['lon'],'country')
+            counts[key]+=1
+    return [(*point,counts[key]) for key,point in points.items()]
 
 def render(points,out):
     base=Image.open(ROOT/'base.png').convert('RGB')
     out.mkdir(parents=True,exist_ok=True)
-    lights=[(*p,'pink') for p in points]+[(*AUTHOR,'city','gold')]
-    # Public overlay: only deduplicated, projected approximate locations.
+    lights=[(*p,'pink') for p in points]+[(*AUTHOR,'city',1,'gold')]
+    # Public overlay: approximate locations with aggregated response counts.
     base.save(out/'map-base.png',optimize=True)
     marks=[]
-    for lat,lon,kind,color in lights:
+    for lat,lon,kind,count,color in lights:
         if -60<=lat<=85 and -180<=lon<=180:
             x,y=coords(lat,lon)
-            marks.append({'x':round(x,1),'y':round(y,1),'kind':kind,'color':color})
+            marks.append({'x':round(x,1),'y':round(y,1),'kind':kind,'color':color,'count':count})
     (out/'lights.json').write_text(json.dumps({'width':base.width,'height':base.height,'lights':marks}),encoding='utf-8')
     frames=[]; N=32
     for frame in range(N):
         im=base.copy().convert('RGBA'); layer=Image.new('RGBA',im.size)
         draw=ImageDraw.Draw(layer); cores=[]
-        for i,(lat,lon,kind,color) in enumerate(lights):
+        for i,(lat,lon,kind,count,color) in enumerate(lights):
             if not (-60<=lat<=85 and -180<=lon<=180): continue
             x,y=coords(lat,lon); rgb=(241,193,116) if color=='gold' else (234,143,183)
             pulse=.12+.88*(.5+.5*math.sin(2*math.pi*frame/N*(1+i%3)+i*2.39996))**1.7
-            r=(27 if kind=='country' else 15)*(0.65+0.35*pulse)
+            strength=min(1.85,1+.23*math.log2(max(1,count)))
+            r=(27 if kind=='country' else 15)*(0.65+0.35*pulse)*strength
             if color=='gold': r=21*(0.65+0.35*pulse)
-            draw.ellipse((x-r,y-r,x+r,y+r),fill=(*rgb,int((155 if kind=='country' else 220)*pulse)))
-            if kind!='country': cores.append((x,y,color,pulse))
+            draw.ellipse((x-r,y-r,x+r,y+r),fill=(*rgb,min(255,int((155 if kind=='country' else 220)*pulse*strength))))
+            if kind!='country': cores.append((x,y,color,pulse,strength))
         im=Image.alpha_composite(im,layer.filter(ImageFilter.GaussianBlur(8)))
         draw=ImageDraw.Draw(im)
-        for x,y,color,pulse in cores:
+        for x,y,color,pulse,strength in cores:
             rgb=(255,221,156) if color=='gold' else (247,184,208)
-            r=(3.3 if color=='gold' else 2.4)*(.45+.55*pulse)
+            r=(3.3 if color=='gold' else 2.4)*(.45+.55*pulse)*strength
             bg=im.getpixel((round(x),round(y)))[:3]
             rgb=tuple(round(b+(c-b)*(.25+.75*pulse)) for b,c in zip(bg,rgb))
             draw.ellipse((x-r,y-r,x+r,y+r),fill=(*rgb,255))
