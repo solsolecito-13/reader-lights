@@ -3,6 +3,7 @@ on:
   workflow_dispatch:
   schedule:
     - cron: '17 * * * *'
+    - cron: '2,32,47 * * * *'
 permissions:
   contents: read
 concurrency:
@@ -28,11 +29,12 @@ jobs:
         env:
           NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
           AO3_STATS_DATA_SOURCE_ID: ${{ secrets.AO3_STATS_DATA_SOURCE_ID }}
+          MAP_SCHEDULE: ${{ github.event.schedule }}
         run: |
-          if [ "$(date -u +%H)" = '14' ]; then
+          if [ "$(date -u +%H)" = '14' ] && [ "$MAP_SCHEDULE" = '17 * * * *' ]; then
             python stats.py
           else
-            # Keep the published statistics snapshot without querying AO3 hourly.
+            # Keep the published statistics snapshot without collecting statistics on every map run.
             curl -fsS --max-time 20 https://solsolecito-13.github.io/reader-lights/stats.json -o public/stats.previous.json && mv public/stats.previous.json public/stats.json || rm -f public/stats.previous.json
           fi
       - uses: actions/configure-pages@v5
