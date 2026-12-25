@@ -36,7 +36,7 @@ def read_notion():
         cursor=response.get('next_cursor')
         if not cursor: raise RuntimeError('Unexpected pagination response')
 
-def aggregate(rows):
+def aggregate(rows, out=None):
     import pycountry, geonamescache
     anchors=json.loads((ROOT/'country_anchors.json').read_text())
     gc=geonamescache.GeonamesCache(min_city_population=15000)
@@ -52,6 +52,21 @@ def aggregate(rows):
         for n in [c['name'],*c.get('alternatenames',[])]:
             key=norm(n)
             if key: cities[(c['countrycode'],key)][c['geonameid']]=c
+    if out is not None:
+        out.mkdir(parents=True,exist_ok=True)
+        catalog={}
+        for (code,key),matches in cities.items():
+            if len(matches)!=1: continue
+            c=next(iter(matches.values()))
+            lat,lon=float(c['latitude']),float(c['longitude'])
+            if -60<=lat<=85 and -180<=lon<=180:
+                x,y=coords(lat,lon)
+                catalog.setdefault(code,{})[key]=[round(x,1),round(y,1)]
+        fallback={}
+        for code,a in anchors.items():
+            x,y=coords(a['lat'],a['lon'])
+            fallback[code]=[round(x,1),round(y,1)]
+        (out/'location-catalog.json').write_text(json.dumps({'cities':catalog,'countries':fallback},ensure_ascii=True,separators=(',',':')),encoding='utf-8')
     points={}
     for row in rows:
         if row.get('consent') is not True: continue
@@ -108,6 +123,6 @@ def main():
     p=argparse.ArgumentParser(); g=p.add_mutually_exclusive_group(required=True)
     g.add_argument('--notion',action='store_true');g.add_argument('--preview',action='store_true');g.add_argument('--local-json',type=Path)
     p.add_argument('--out',type=Path,default=ROOT/'public'); a=p.parse_args()
-    points=[] if a.preview else aggregate(read_notion() if a.notion else json.loads(a.local_json.read_text()))
+    points=aggregate([] if a.preview else read_notion() if a.notion else json.loads(a.local_json.read_text()),a.out)
     render(points,a.out)
 if __name__=='__main__': main()
