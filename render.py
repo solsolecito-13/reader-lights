@@ -98,18 +98,27 @@ def render(points,out):
     (out/'lights.json').write_text(json.dumps({'width':base.width,'height':base.height,'lights':marks}),encoding='utf-8')
     frames=[]; N=32
     for frame in range(N):
-        im=base.copy().convert('RGBA'); layer=Image.new('RGBA',im.size)
-        draw=ImageDraw.Draw(layer); cores=[]
+        im=base.copy().convert('RGBA'); country_layer=Image.new('RGBA',im.size); city_layer=Image.new('RGBA',im.size)
+        cores=[]
         for i,(lat,lon,kind,count,color) in enumerate(lights):
             if not (-60<=lat<=85 and -180<=lon<=180): continue
             x,y=coords(lat,lon); rgb=(241,193,116) if color=='gold' else (234,143,183)
             pulse=.12+.88*(.5+.5*math.sin(2*math.pi*frame/N*(1+i%3)+i*2.39996))**1.7
             strength=min(1.85,1+.23*math.log2(max(1,count)))
-            r=(27 if kind=='country' else 15)*(0.65+0.35*pulse)*strength
+            r=(27 if kind=='country' else 15*strength)*(0.65+0.35*pulse)
             if color=='gold': r=21*(0.65+0.35*pulse)
-            draw.ellipse((x-r,y-r,x+r,y+r),fill=(*rgb,min(255,int((155 if kind=='country' else 220)*pulse*strength))))
+            # National halos indicate approximate geography; count affects intensity only.
+            if kind=='country':
+                alpha=min(135,int((32+25*math.log2(max(1,count)))*pulse))
+                target=country_layer
+            else:
+                alpha=min(255,int(220*pulse*strength)); target=city_layer
+            spot=Image.new('RGBA',im.size)
+            ImageDraw.Draw(spot).ellipse((x-r,y-r,x+r,y+r),fill=(*rgb,alpha))
+            target.alpha_composite(spot)
             if kind!='country': cores.append((x,y,color,pulse,strength))
-        im=Image.alpha_composite(im,layer.filter(ImageFilter.GaussianBlur(8)))
+        im=Image.alpha_composite(im,country_layer.filter(ImageFilter.GaussianBlur(8)))
+        im=Image.alpha_composite(im,city_layer.filter(ImageFilter.GaussianBlur(8)))
         draw=ImageDraw.Draw(im)
         for x,y,color,pulse,strength in cores:
             rgb=(255,221,156) if color=='gold' else (247,184,208)
